@@ -1,0 +1,8 @@
+build/
+dist/
+*.tmp
+*.log
+*.user
+.vs/
+bin/
+obj/
