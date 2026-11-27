@@ -14,7 +14,7 @@
 - **Specific Running App**: Mute when selected processes (e.g., `powerpnt`, `zoom`, `teams`) are running.
 - **External Monitor / Projector**: Mute whenever two or more screens are connected.
 - **Volume Cap & Auto-Restore**: Either full mute or cap volume to a safe percentage (e.g., 15%), and optionally restore your previous volume when conditions clear.
-- **System Tray Controls**: Green/red/amber tray status icon, tray balloon notifications, quick Pause/Snooze (15 min / 1 hr / indefinitely), and **Start with Windows**.
+- **System Tray Controls**: Green/red/amber tray status icon, tray balloon notifications, quick Pause/Snooze (15 min / 1 hr / today / indefinitely — automatically restoring previous volume while paused), and **Start with Windows**.
 
 ## Installation & Upgrading
 

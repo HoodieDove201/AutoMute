@@ -146,12 +146,14 @@ namespace AutoMute.Core
             Add("TrayStatusInit", "Status: Initializing...", "状態: 初期化中...");
             Add("TrayPause15", "Pause for 15 minutes", "15分間一時停止");
             Add("TrayPause60", "Pause for 1 hour", "1時間一時停止");
+            Add("TrayPauseToday", "Pause for today", "今日は一時停止");
             Add("TrayPauseIndef", "Pause indefinitely", "無期限で一時停止");
             Add("TrayResume", "Resume monitoring", "監視を再開");
             Add("TrayExit", "Exit AutoMute", "AutoMute を終了");
             Add("TrayStatusPrefix", "Status: {0}", "状態: {0}");
             Add("TrayTooltipPrefix", "AutoMute - {0}", "AutoMute - {0}");
             Add("StatusPausedIndef", "Paused indefinitely", "無期限一時停止中");
+            Add("StatusPausedToday", "Paused today (until 00:00)", "本日停止中 (00:00まで)");
             Add("StatusPausedUntil", "Paused until {0:HH:mm}", "{0:HH:mm} まで一時停止");
             Add("StatusPaused", "Paused", "一時停止中");
             Add("StatusAutoMutedWith", "Auto-Muted ({0})", "自動ミュート ({0})");
@@ -163,7 +165,7 @@ namespace AutoMute.Core
             // MainForm
             Add("MainTitle", "AutoMute v1.0 - Smart Volume & Mute Rules", "AutoMute v1.0 - スマート音量・自動ミュートルール");
             Add("LiveStatusHeading", "Live System Status", "現在のシステム状態");
-            Add("BtnPause1h", "Pause 1h", "1時間停止");
+            Add("BtnPauseMenu", "Pause \u25BE", "一時停止 \u25BE");
             Add("BtnResume", "Resume", "再開");
             Add("BtnRefresh", "Refresh", "更新");
             Add("WifiDetecting", "Wi-Fi: Detecting...", "Wi-Fi: 検出中...");

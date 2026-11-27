@@ -30,6 +30,11 @@ namespace AutoMute.UI
         private Label _monitorValueLabel;
         private Button _pauseButton;
         private Button _refreshButton;
+        private ContextMenuStrip _pauseMenu;
+        private ToolStripMenuItem _pm15;
+        private ToolStripMenuItem _pm60;
+        private ToolStripMenuItem _pmToday;
+        private ToolStripMenuItem _pmIndef;
 
         private Label _rulesHeadingLabel;
         private ListView _rulesListView;
@@ -263,6 +268,21 @@ namespace AutoMute.UI
             settingsFlow.Controls.Add(_languageComboBox);
             footerCard.Controls.Add(settingsFlow);
             root.Controls.Add(footerCard, 0, 3);
+
+            _pauseMenu = new ContextMenuStrip();
+            _pm15 = new ToolStripMenuItem();
+            _pm15.Click += delegate { if (_tray != null) _tray.PauseFor(TimeSpan.FromMinutes(15)); };
+            _pm60 = new ToolStripMenuItem();
+            _pm60.Click += delegate { if (_tray != null) _tray.PauseFor(TimeSpan.FromHours(1)); };
+            _pmToday = new ToolStripMenuItem();
+            _pmToday.Click += delegate { if (_tray != null) _tray.PauseForToday(); };
+            _pmIndef = new ToolStripMenuItem();
+            _pmIndef.Click += delegate { if (_tray != null) _tray.PauseIndefinitely(); };
+
+            _pauseMenu.Items.Add(_pm15);
+            _pauseMenu.Items.Add(_pm60);
+            _pauseMenu.Items.Add(_pmToday);
+            _pauseMenu.Items.Add(_pmIndef);
         }
 
         private void LoadConfigIntoUi()
@@ -348,6 +368,11 @@ namespace AutoMute.UI
                 _startMinimizedCheckBox.Text = Loc.T("ChkStartMinimized");
                 _languageLabel.Text = Loc.T("LblLanguage");
 
+                _pm15.Text = Loc.T("TrayPause15");
+                _pm60.Text = Loc.T("TrayPause60");
+                _pmToday.Text = Loc.T("TrayPauseToday");
+                _pmIndef.Text = Loc.T("TrayPauseIndef");
+
                 _languageComboBox.Items.Clear();
                 _languageComboBox.Items.Add(Loc.T("LangAuto"));
                 _languageComboBox.Items.Add(Loc.T("LangEn"));
@@ -365,7 +390,7 @@ namespace AutoMute.UI
                 else
                 {
                     _statusBadgeLabel.Text = Loc.T("StatusMonitoring");
-                    _pauseButton.Text = Loc.T("BtnPause1h");
+                    _pauseButton.Text = Loc.T("BtnPauseMenu");
                     _wifiValueLabel.Text = Loc.T("WifiDetecting");
                     _audioValueLabel.Text = Loc.T("AudioDetecting");
                     _monitorValueLabel.Text = Loc.T("DisplaysDetecting");
@@ -415,9 +440,7 @@ namespace AutoMute.UI
 
             if (result.Status == EngineStatus.Paused)
             {
-                _statusBadgeLabel.Text = engine != null && engine.PausedUntil.HasValue
-                    ? Loc.F("StatusPausedUntil", engine.PausedUntil.Value)
-                    : Loc.T("StatusPaused");
+                _statusBadgeLabel.Text = engine != null ? engine.GetPauseStatusText() : Loc.T("StatusPaused");
                 _statusBadgeLabel.BackColor = Color.FromArgb(217, 119, 6);
                 _pauseButton.Text = Loc.T("BtnResume");
             }
@@ -425,19 +448,19 @@ namespace AutoMute.UI
             {
                 _statusBadgeLabel.Text = Loc.T("StatusAutoMuted");
                 _statusBadgeLabel.BackColor = Color.FromArgb(220, 38, 38);
-                _pauseButton.Text = Loc.T("BtnPause1h");
+                _pauseButton.Text = Loc.T("BtnPauseMenu");
             }
             else if (result.Status == EngineStatus.AutoCapped)
             {
                 _statusBadgeLabel.Text = Loc.T("StatusAutoCapped");
                 _statusBadgeLabel.BackColor = Color.FromArgb(220, 38, 38);
-                _pauseButton.Text = Loc.T("BtnPause1h");
+                _pauseButton.Text = Loc.T("BtnPauseMenu");
             }
             else
             {
                 _statusBadgeLabel.Text = Loc.T("StatusMonitoring");
                 _statusBadgeLabel.BackColor = Color.FromArgb(16, 185, 129);
-                _pauseButton.Text = Loc.T("BtnPause1h");
+                _pauseButton.Text = Loc.T("BtnPauseMenu");
             }
 
             _wifiValueLabel.Text = Loc.F("WifiLine",
@@ -455,13 +478,14 @@ namespace AutoMute.UI
 
         private void OnPauseToggleClicked(object sender, EventArgs e)
         {
+            if (_tray == null) return;
             if (_tray.Engine.IsPaused(DateTime.Now))
             {
                 _tray.ResumeMonitoring();
             }
             else
             {
-                _tray.PauseFor(TimeSpan.FromHours(1));
+                _pauseMenu.Show(_pauseButton, new Point(0, _pauseButton.Height));
             }
         }
 
@@ -603,6 +627,7 @@ namespace AutoMute.UI
             if (disposing)
             {
                 try { _windowIcon.Dispose(); } catch { }
+                try { if (_pauseMenu != null) _pauseMenu.Dispose(); } catch { }
                 try { if (_enUiFont != null) _enUiFont.Dispose(); } catch { }
                 try { if (_enCardFont != null) _enCardFont.Dispose(); } catch { }
                 try { if (_enBadgeFont != null) _enBadgeFont.Dispose(); } catch { }

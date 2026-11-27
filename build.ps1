@@ -111,7 +111,7 @@ $SetupExe = Join-Path $DistDir "AutoMuteSetup.exe"
 $TestExe = Join-Path $BuildDir "RuleEngineTests.exe"
 
 Write-Host "Compiling build\AutoMute.exe..."
-& $Csc /nologo /optimize+ /codepage:65001 /utf8output /target:winexe "/win32icon:$IconPath" `
+& $Csc /nologo /warn:4 /optimize+ /codepage:65001 /utf8output /target:winexe "/win32icon:$IconPath" `
     "/out:$AppExe" `
     "/r:$FxDir\System.dll" `
     "/r:$FxDir\System.Core.dll" `
@@ -123,7 +123,7 @@ Write-Host "Compiling build\AutoMute.exe..."
 if ($LASTEXITCODE -ne 0) { throw "Failed compiling AutoMute.exe" }
 
 Write-Host "Compiling build\AutoMuteUninstaller.exe..."
-& $Csc /nologo /optimize+ /codepage:65001 /utf8output /target:winexe "/win32icon:$IconPath" `
+& $Csc /nologo /warn:4 /optimize+ /codepage:65001 /utf8output /target:winexe "/win32icon:$IconPath" `
     "/out:$UninstallerExe" `
     "/r:$FxDir\System.dll" `
     "/r:$FxDir\System.Windows.Forms.dll" `
@@ -131,7 +131,7 @@ Write-Host "Compiling build\AutoMuteUninstaller.exe..."
 if ($LASTEXITCODE -ne 0) { throw "Failed compiling AutoMuteUninstaller.exe" }
 
 Write-Host "Packaging dist\AutoMuteSetup.exe..."
-& $Csc /nologo /optimize+ /codepage:65001 /utf8output /target:winexe "/win32icon:$IconPath" `
+& $Csc /nologo /warn:4 /optimize+ /codepage:65001 /utf8output /target:winexe "/win32icon:$IconPath" `
     "/out:$SetupExe" `
     "/r:$FxDir\System.dll" `
     "/r:$FxDir\System.Drawing.dll" `
@@ -152,7 +152,7 @@ foreach ($stale in @("AutoMute.exe", "AutoMuteUninstaller.exe")) {
 if (-not $SkipTests) {
     Write-Host "Compiling RuleEngineTests.exe..."
     $CoreSources = Get-ChildItem -Path (Join-Path $RootDir "src\Core") -Filter "*.cs" | ForEach-Object { $_.FullName }
-    & $Csc /nologo /optimize+ /codepage:65001 /utf8output /target:exe `
+    & $Csc /nologo /warn:4 /optimize+ /codepage:65001 /utf8output /target:exe `
         "/out:$TestExe" `
         "/r:$FxDir\System.dll" `
         "/r:$FxDir\System.Core.dll" `

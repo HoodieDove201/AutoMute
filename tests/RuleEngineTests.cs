@@ -85,7 +85,9 @@ namespace AutoMute.Tests
                 new KeyValuePair<string, TestAction>("TestDefaultConfigStartsEmpty", TestDefaultConfigStartsEmpty),
                 new KeyValuePair<string, TestAction>("TestNewMuteRuleStartsWithEmptyCriteria", TestNewMuteRuleStartsWithEmptyCriteria),
                 new KeyValuePair<string, TestAction>("TestJapaneseAndEnglishLocalization", TestJapaneseAndEnglishLocalization),
-                new KeyValuePair<string, TestAction>("TestConfigStoreLanguagePersistence", TestConfigStoreLanguagePersistence)
+                new KeyValuePair<string, TestAction>("TestConfigStoreLanguagePersistence", TestConfigStoreLanguagePersistence),
+                new KeyValuePair<string, TestAction>("TestPauseRestoresPreviousVolumeAndMuteAndReappliesOnResume", TestPauseRestoresPreviousVolumeAndMuteAndReappliesOnResume),
+                new KeyValuePair<string, TestAction>("TestPauseForTodayExpiresAtMidnight", TestPauseForTodayExpiresAtMidnight)
             };
 
             int passed = 0;
@@ -882,6 +884,131 @@ namespace AutoMute.Tests
             {
                 if (File.Exists(tempFile)) File.Delete(tempFile);
             }
+        }
+
+        private static void TestPauseRestoresPreviousVolumeAndMuteAndReappliesOnResume()
+        {
+            // 1. State Mute rule restores previous volume & unmute when paused
+            MockAudioController audio = new MockAudioController { Muted = false, Volume = 0.65f };
+            RuleEngine engine = new RuleEngine(audio);
+
+            AppConfig cfg = new AppConfig();
+            cfg.Rules.Add(new MuteRule
+            {
+                Name = "Office Wi-Fi",
+                TriggerType = TriggerType.WifiSsid,
+                TargetValue = "Office",
+                ActionType = RuleActionType.Mute,
+                AutoRestore = true
+            });
+
+            DateTime t0 = new DateTime(2026, 11, 27, 10, 0, 0);
+            SystemSnapshot snap = new SystemSnapshot { WifiSsid = "Office", AudioEndpoint = MakeSpeakers(), Now = t0 };
+            EvaluationResult r1 = engine.Evaluate(cfg, snap);
+            Assert(r1.Status == EngineStatus.AutoMuted && audio.Muted, "Expected muted when rule matches");
+
+            engine.PauseFor(TimeSpan.FromMinutes(15), t0);
+            Assert(!audio.Muted, "Pausing must immediately unmute PC");
+            AssertNear(audio.Volume, 0.65f, "Pausing must restore previous 65% volume");
+
+            snap.Now = t0.AddMinutes(5);
+            EvaluationResult rPaused = engine.Evaluate(cfg, snap);
+            Assert(rPaused.Status == EngineStatus.Paused && !audio.Muted, "Must remain unmuted during pause");
+
+            // When pause expires while still on Office Wi-Fi, rule re-mutes
+            snap.Now = t0.AddMinutes(16);
+            EvaluationResult rExpired = engine.Evaluate(cfg, snap);
+            Assert(rExpired.Status == EngineStatus.AutoMuted && audio.Muted, "Must re-mute once pause expires");
+
+            // Leaving Wi-Fi restores again
+            snap.WifiSsid = "Home";
+            EvaluationResult rLeft = engine.Evaluate(cfg, snap);
+            Assert(rLeft.Status == EngineStatus.Monitoring && !audio.Muted, "Must restore when leaving Wi-Fi");
+
+            // 2. VolumeCap rule restores previous 80% volume on PauseIndefinitely
+            audio.Volume = 0.80f;
+            audio.Muted = false;
+            AppConfig capCfg = new AppConfig();
+            capCfg.Rules.Add(new MuteRule
+            {
+                Name = "Cap 15%",
+                TriggerType = TriggerType.WifiSsid,
+                TargetValue = "Cafe",
+                ActionType = RuleActionType.VolumeCap,
+                VolumeCapPercent = 15,
+                AutoRestore = false
+            });
+            snap.WifiSsid = "Cafe";
+            engine.Evaluate(capCfg, snap);
+            AssertNear(audio.Volume, 0.15f, "Expected capped at 15%");
+
+            engine.PauseIndefinitely();
+            Assert(engine.GetPauseStatusText() == Loc.T("StatusPausedIndef"), "Expected indefinite pause status text");
+            AssertNear(audio.Volume, 0.80f, "PauseIndefinitely must restore original 80% volume");
+            engine.Resume();
+
+            // 3. HeadphonesDisconnected edge trigger restores speakers on PauseFor
+            audio.Volume = 0.55f;
+            audio.Muted = false;
+            AppConfig hpCfg = new AppConfig();
+            hpCfg.Rules.Add(new MuteRule
+            {
+                Name = "Unplug Mute",
+                TriggerType = TriggerType.HeadphonesDisconnected,
+                ActionType = RuleActionType.Mute,
+                AutoRestore = true
+            });
+            snap.AudioEndpoint = MakeHeadphones();
+            engine.Evaluate(hpCfg, snap);
+            snap.AudioEndpoint = MakeSpeakers();
+            engine.Evaluate(hpCfg, snap);
+            Assert(audio.Muted, "Expected speakers muted on headphone disconnect");
+
+            engine.PauseFor(TimeSpan.FromMinutes(15), snap.Now);
+            Assert(!audio.Muted, "Pausing after headphone disconnect mute must restore speakers");
+            AssertNear(audio.Volume, 0.55f, "Expected speakers volume restored to 55%");
+        }
+
+        private static void TestPauseForTodayExpiresAtMidnight()
+        {
+            MockAudioController audio = new MockAudioController { Muted = false, Volume = 0.72f };
+            RuleEngine engine = new RuleEngine(audio);
+
+            AppConfig cfg = new AppConfig();
+            cfg.Rules.Add(new MuteRule
+            {
+                Name = "Campus",
+                TriggerType = TriggerType.WifiSsid,
+                TargetValue = "Campus",
+                ActionType = RuleActionType.Mute,
+                AutoRestore = true
+            });
+
+            DateTime afternoon = new DateTime(2026, 11, 27, 16, 23, 0);
+            SystemSnapshot snap = new SystemSnapshot { WifiSsid = "Campus", Now = afternoon };
+            engine.Evaluate(cfg, snap);
+            Assert(audio.Muted, "Expected muted before PauseForToday");
+
+            engine.PauseForToday(afternoon);
+            Assert(engine.IsPausedForToday, "Expected IsPausedForToday == true");
+            Assert(engine.GetPauseStatusText() == Loc.T("StatusPausedToday"), "Expected pause-for-today status text");
+            Assert(engine.PausedUntil.HasValue && engine.PausedUntil.Value == new DateTime(2026, 11, 28, 0, 0, 0),
+                "Expected PausedUntil == midnight next day");
+            Assert(!audio.Muted, "PauseForToday must immediately restore unmute");
+            AssertNear(audio.Volume, 0.72f, "PauseForToday must restore previous 72% volume");
+
+            // Still paused at 23:59:59
+            snap.Now = new DateTime(2026, 11, 27, 23, 59, 59);
+            EvaluationResult rLate = engine.Evaluate(cfg, snap);
+            Assert(rLate.Status == EngineStatus.Paused && !audio.Muted && engine.IsPausedForToday,
+                "Expected still paused at 23:59:59");
+
+            // Expires cleanly at 00:00:00 next day
+            snap.Now = new DateTime(2026, 11, 28, 0, 0, 0);
+            EvaluationResult rMidnight = engine.Evaluate(cfg, snap);
+            Assert(!engine.IsPausedForToday, "IsPausedForToday must clear at midnight");
+            Assert(rMidnight.Status == EngineStatus.AutoMuted && audio.Muted,
+                "Expected monitoring to resume and re-mute at midnight");
         }
     }
 }

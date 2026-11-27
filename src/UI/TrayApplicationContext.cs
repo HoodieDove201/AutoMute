@@ -29,6 +29,7 @@ namespace AutoMute.UI
         private readonly ToolStripMenuItem _statusMenuItem;
         private readonly ToolStripMenuItem _pause15MenuItem;
         private readonly ToolStripMenuItem _pause60MenuItem;
+        private readonly ToolStripMenuItem _pauseTodayMenuItem;
         private readonly ToolStripMenuItem _pauseIndefMenuItem;
         private readonly ToolStripMenuItem _resumeMenuItem;
         private readonly ToolStripMenuItem _exitMenuItem;
@@ -57,10 +58,7 @@ namespace AutoMute.UI
             _exitSignal = new ManualResetEvent(false);
 
             _marshalControl = new Control();
-            IntPtr handle = _marshalControl.Handle;
-            if (handle == IntPtr.Zero)
-            {
-            }
+            GC.KeepAlive(_marshalControl.Handle);
 
             _monitoringIcon = IconFactory.CreateTrayIcon(EngineStatus.Monitoring);
             _mutedIcon = IconFactory.CreateTrayIcon(EngineStatus.AutoMuted);
@@ -82,6 +80,9 @@ namespace AutoMute.UI
             _pause60MenuItem = new ToolStripMenuItem();
             _pause60MenuItem.Click += delegate { PauseFor(TimeSpan.FromHours(1)); };
 
+            _pauseTodayMenuItem = new ToolStripMenuItem();
+            _pauseTodayMenuItem.Click += delegate { PauseForToday(); };
+
             _pauseIndefMenuItem = new ToolStripMenuItem();
             _pauseIndefMenuItem.Click += delegate { PauseIndefinitely(); };
 
@@ -96,6 +97,7 @@ namespace AutoMute.UI
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(_pause15MenuItem);
             _trayMenu.Items.Add(_pause60MenuItem);
+            _trayMenu.Items.Add(_pauseTodayMenuItem);
             _trayMenu.Items.Add(_pauseIndefMenuItem);
             _trayMenu.Items.Add(_resumeMenuItem);
             _trayMenu.Items.Add(new ToolStripSeparator());
@@ -132,11 +134,6 @@ namespace AutoMute.UI
             }
         }
 
-        public AppConfig CurrentConfig
-        {
-            get { return _config; }
-        }
-
         public RuleEngine Engine
         {
             get { return _engine; }
@@ -161,6 +158,12 @@ namespace AutoMute.UI
         public void PauseFor(TimeSpan duration)
         {
             _engine.PauseFor(duration, DateTime.Now);
+            EvaluateNow();
+        }
+
+        public void PauseForToday()
+        {
+            _engine.PauseForToday(DateTime.Now);
             EvaluateNow();
         }
 
@@ -233,6 +236,7 @@ namespace AutoMute.UI
             _openMenuItem.Text = Loc.T("TrayOpenSettings");
             _pause15MenuItem.Text = Loc.T("TrayPause15");
             _pause60MenuItem.Text = Loc.T("TrayPause60");
+            _pauseTodayMenuItem.Text = Loc.T("TrayPauseToday");
             _pauseIndefMenuItem.Text = Loc.T("TrayPauseIndef");
             _resumeMenuItem.Text = Loc.T("TrayResume");
             _exitMenuItem.Text = Loc.T("TrayExit");
@@ -254,24 +258,14 @@ namespace AutoMute.UI
             _resumeMenuItem.Enabled = paused;
             _pause15MenuItem.Enabled = !paused;
             _pause60MenuItem.Enabled = !paused;
+            _pauseTodayMenuItem.Enabled = !paused;
             _pauseIndefMenuItem.Enabled = !paused;
 
             string statusText;
             if (result.Status == EngineStatus.Paused)
             {
                 _notifyIcon.Icon = _pausedIcon;
-                if (_engine.IsPausedIndefinitely)
-                {
-                    statusText = Loc.T("StatusPausedIndef");
-                }
-                else if (_engine.PausedUntil.HasValue)
-                {
-                    statusText = Loc.F("StatusPausedUntil", _engine.PausedUntil.Value);
-                }
-                else
-                {
-                    statusText = Loc.T("StatusPaused");
-                }
+                statusText = _engine.GetPauseStatusText();
             }
             else if (result.Status == EngineStatus.AutoMuted)
             {

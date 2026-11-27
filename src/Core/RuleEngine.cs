@@ -10,6 +10,7 @@ namespace AutoMute.Core
         private readonly IAudioController _audio;
 
         private bool _isPausedIndefinitely;
+        private bool _isPausedForToday;
         private DateTime? _pausedUntil;
 
         private bool _stateRuleActive;
@@ -53,6 +54,11 @@ namespace AutoMute.Core
             get { return _isPausedIndefinitely; }
         }
 
+        public bool IsPausedForToday
+        {
+            get { return _isPausedForToday; }
+        }
+
         public DateTime? PausedUntil
         {
             get { return _pausedUntil; }
@@ -61,18 +67,31 @@ namespace AutoMute.Core
         public void PauseFor(TimeSpan duration, DateTime now)
         {
             _isPausedIndefinitely = false;
+            _isPausedForToday = false;
             _pausedUntil = now.Add(duration);
+            RestoreActiveAudioOnPause();
+        }
+
+        public void PauseForToday(DateTime now)
+        {
+            _isPausedIndefinitely = false;
+            _isPausedForToday = true;
+            _pausedUntil = now.Date.AddDays(1);
+            RestoreActiveAudioOnPause();
         }
 
         public void PauseIndefinitely()
         {
             _isPausedIndefinitely = true;
+            _isPausedForToday = false;
             _pausedUntil = null;
+            RestoreActiveAudioOnPause();
         }
 
         public void Resume()
         {
             _isPausedIndefinitely = false;
+            _isPausedForToday = false;
             _pausedUntil = null;
         }
 
@@ -89,8 +108,51 @@ namespace AutoMute.Core
                     return true;
                 }
                 _pausedUntil = null;
+                _isPausedForToday = false;
             }
             return false;
+        }
+
+        public string GetPauseStatusText()
+        {
+            if (_isPausedIndefinitely)
+            {
+                return Loc.T("StatusPausedIndef");
+            }
+            if (_isPausedForToday)
+            {
+                return Loc.T("StatusPausedToday");
+            }
+            if (_pausedUntil.HasValue)
+            {
+                return Loc.F("StatusPausedUntil", _pausedUntil.Value);
+            }
+            return Loc.T("StatusPaused");
+        }
+
+        private void RestoreActiveAudioOnPause()
+        {
+            if (_stateRuleActive)
+            {
+                if (_audio.IsAvailable)
+                {
+                    _audio.SetVolume(_stateSavedVolume);
+                    _audio.SetMute(_stateSavedWasMuted);
+                }
+                _stateRuleActive = false;
+                _stateShouldRestoreOnClear = false;
+                _lastActiveSignature = null;
+            }
+            else if (_headphoneDisconnectTriggered)
+            {
+                if (_audio.IsAvailable)
+                {
+                    _audio.SetVolume(_hpSavedVolume);
+                    _audio.SetMute(_hpSavedWasMuted);
+                }
+                _headphoneDisconnectTriggered = false;
+                _hpShouldRestoreOnReconnect = false;
+            }
         }
 
         public EvaluationResult Evaluate(AppConfig config, SystemSnapshot snapshot)
@@ -450,25 +512,6 @@ namespace AutoMute.Core
             return criterion.Negate ? !matched : matched;
         }
 
-        public static bool MatchesStateRule(MuteRule rule, SystemSnapshot snapshot, bool isHeadphones)
-        {
-            if (rule == null || !rule.Enabled || snapshot == null)
-            {
-                return false;
-            }
-
-            List<RuleCriterion> criteria = rule.GetEffectiveCriteria();
-            List<RuleCriterion> stateCriteria = new List<RuleCriterion>();
-            for (int i = 0; i < criteria.Count; i++)
-            {
-                if (criteria[i].TriggerType != TriggerType.HeadphonesDisconnected)
-                {
-                    stateCriteria.Add(criteria[i]);
-                }
-            }
-            return MatchesCriterionList(stateCriteria, rule.MatchMode, snapshot, isHeadphones);
-        }
-
         public static bool MatchesWifi(string targetSsids, string currentSsid)
         {
             if (string.IsNullOrWhiteSpace(targetSsids) || string.IsNullOrWhiteSpace(currentSsid))
@@ -509,12 +552,6 @@ namespace AutoMute.Core
                 }
             }
             return false;
-        }
-
-        public static bool MatchesSchedule(MuteRule rule, DateTime now)
-        {
-            if (rule == null) return false;
-            return MatchesSchedule(rule.ScheduleDays, rule.ScheduleStart, rule.ScheduleEnd, now);
         }
 
         public static bool MatchesSchedule(int[] scheduleDays, string scheduleStart, string scheduleEnd, DateTime now)
